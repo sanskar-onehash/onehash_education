@@ -69,6 +69,11 @@
             <span>{{ invoice.grand_total_formatted }}</span>
           </div>
 
+          <div v-if="Number(invoice.rounding_adjustment)" class="flex justify-between pt-1 text-sm">
+            <span>Rounding Adjustment</span>
+            <span>{{ formatCurrency(invoice.rounding_adjustment, invoice.currency) }}</span>
+          </div>
+
           <div
             v-if="
               invoice.grand_total_formatted !== invoice.payable_amount_formatted
@@ -140,7 +145,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import {
   Button,
   Card,
@@ -166,7 +171,11 @@ const currency = ref('INR')
 const showNoSelectionDialog = ref(false)
 const checkboxRefs = reactive({})
 
-const selectedInvoices = computed(() => invoices.filter((inv) => inv.selected))
+const selectedInvoices = computed(() =>
+  invoices.filter(
+    (inv) => inv.selected && !inv.disabled && Number(inv.payable_amount) > 0,
+  ),
+)
 const areAllSelected = computed(() => {
   return (
     invoices.length > 0 &&
@@ -177,37 +186,42 @@ const areAllSelected = computed(() => {
   )
 })
 
-function fetchStudentInvoices() {
+function fetchStudentInvoices(preservePayment = false) {
   const invoiceResource = createResource({
     url: 'onehash_education.api.get_invoices_to_pay',
     params: {
       customer: studentStore.currentStudentInfo.customer,
     },
     onSuccess: (response) => {
+      const previousAmount = amountToPay.value
+      const previousSelection = new Set(selectedInvoices.value.map((inv) => inv.name))
       invoices.splice(
         0,
         invoices.length,
         ...response.map((invoice) => {
-          const items = invoice.items
+          const items = [...invoice.items]
           if (invoice.amount_paid && invoice.amount_paid > 0) {
             items.push({
               item_name: 'Amount Paid',
               item_amount: invoice.amount_paid * -1,
               item_amount_formatted: formatCurrency(
                 invoice.amount_paid * -1,
-                currency.value,
+                invoice.currency,
               ),
             })
           }
           return {
             ...invoice,
             items,
-            selected: true,
+            selected:
+              Number(invoice.payable_amount) > 0 &&
+              (preservePayment !== true || previousSelection.has(invoice.name)),
             disabled: invoice.payable_amount <= 0,
           }
         }),
       )
       updateTotal()
+      if (preservePayment === true) amountToPay.value = previousAmount
     },
     auto: true,
   })
@@ -216,11 +230,21 @@ function fetchStudentInvoices() {
 fetchStudentInvoices()
 studentStore.$subscribe(fetchStudentInvoices)
 
+function refreshPaymentBalances() {
+  fetchStudentInvoices(true)
+}
+
+externalScriptApiStore.on('payment-initiation-failed', refreshPaymentBalances)
+onUnmounted(() => {
+  externalScriptApiStore.off('payment-initiation-failed', refreshPaymentBalances)
+})
+
 function toggleInvoiceSelection(invoice) {
   const checkboxEl = checkboxRefs[invoice.name]
 
   if (checkboxEl && !checkboxEl.disabled) {
-    inv.selected = !invoice.selected
+    invoice.selected = !invoice.selected
+    updateTotal()
   }
 }
 
@@ -247,10 +271,11 @@ function calculateTotal() {
   if (selectedInvoices.value.length) {
     currency.value = selectedInvoices.value[0].currency
   }
-  totalAmount.value = selectedInvoices.value.reduce(
-    (sum, inv) => sum + inv.payable_amount,
-    0,
-  )
+  totalAmount.value =
+    selectedInvoices.value.reduce(
+      (sum, inv) => sum + Math.round(Number(inv.payable_amount) * 100),
+      0,
+    ) / 100
 }
 
 function onPayNow() {
@@ -259,10 +284,16 @@ function onPayNow() {
     return
   }
 
+  const amount = Math.round(Number(amountToPay.value) * 100) / 100
+  if (!Number.isFinite(amount) || amount < 1 || amount > totalAmount.value) {
+    window.alert('Enter an amount between 1 and the selected outstanding balance.')
+    return
+  }
+  amountToPay.value = amount
   externalScriptApiStore.emit('pay-now', {
     invoices: selectedInvoices.value,
     student: studentStore.currentStudentInfo,
-    amount: amountToPay.value,
+    amount,
   })
 }
 

@@ -266,6 +266,10 @@ def get_invoices_to_pay(customer):
             SalesInvoice.party_account_currency,
             SalesInvoice.base_grand_total,
             SalesInvoice.outstanding_amount.as_("payable_amount"),
+            SalesInvoice.grand_total,
+            SalesInvoice.rounded_total,
+            SalesInvoice.base_rounded_total,
+            SalesInvoice.disable_rounded_total,
             SalesInvoiceItem.amount.as_("item_amount"),
             SalesInvoiceItem.item_name,
         )
@@ -286,19 +290,25 @@ def get_invoices_to_pay(customer):
             last_invoice = None
 
         if not last_invoice:
-            amount_paid = invoice.base_grand_total - invoice.payable_amount
+            same_currency = invoice.party_account_currency == invoice.currency
+            invoice_total = invoice.grand_total if same_currency else invoice.base_grand_total
+            rounded_total = invoice.rounded_total if same_currency else invoice.base_rounded_total
+            effective_total = rounded_total if not invoice.disable_rounded_total and rounded_total else invoice_total
+            amount_paid = frappe_utils.flt(effective_total - invoice.payable_amount, 2)
+            rounding_adjustment = frappe_utils.flt(effective_total - invoice_total, 2)
             last_invoice = {
                 "name": invoice.name,
                 "posting_date": invoice.posting_date,
                 "due_date": invoice.due_date,
-                "currency": invoice.currency,
-                "grand_total": invoice.base_grand_total,
+                "currency": invoice.party_account_currency,
+                "grand_total": invoice_total,
+                "rounding_adjustment": rounding_adjustment,
                 "grand_total_formatted": frappe_utils.fmt_money(
-                    invoice.base_grand_total, currency=invoice.currency
+                    invoice_total, currency=invoice.party_account_currency
                 ),
                 "amount_paid": amount_paid,
                 "amount_paid_formatted": frappe_utils.fmt_money(
-                    amount_paid, currency=invoice.currency
+                    amount_paid, currency=invoice.party_account_currency
                 ),
                 "payable_amount": invoice.payable_amount,
                 "payable_amount_formatted": frappe_utils.fmt_money(
