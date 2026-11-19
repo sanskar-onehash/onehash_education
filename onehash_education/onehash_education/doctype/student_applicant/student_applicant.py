@@ -2,8 +2,11 @@
 # For license information, please see license.txt
 
 import frappe
-from frappe.model.document import Document
+from dateutil.relativedelta import relativedelta
+from frappe import _
 from frappe.core.doctype.communication.email import make as make_communication
+from frappe.model.document import Document
+from frappe.utils import cint, getdate
 
 
 class StudentApplicant(Document):
@@ -13,6 +16,14 @@ class StudentApplicant(Document):
 
         if not self.get("submitted"):
             self.flags.ignore_mandatory = 1
+
+    def validate(self):
+        result = calculate_applicant_age(self.get("date_of_birth"), self.get("academic_year"))
+        if cint(self.get("submitted")) and result["birth_after_start"]:
+            frappe.throw(
+                _("Date of birth cannot be after the academic year start date.")
+            )
+        self.age_as_on = result["age"]
 
     def before_save(self):
         self.sync_addresses()
@@ -63,6 +74,38 @@ class StudentApplicant(Document):
             self.set("permanent_address_line_2", self.correspondence_address_line_2)
         if self.correspondence_pincode != self.permanent_pincode:
             self.set("permanent_pincode", self.correspondence_pincode)
+
+
+def calculate_applicant_age(date_of_birth, academic_year):
+    academic_year = academic_year or frappe.db.get_single_value(
+        "Education Settings", "current_academic_year"
+    )
+    start_date = (
+        frappe.db.get_value("Academic Year", academic_year, "year_start_date")
+        if academic_year
+        else None
+    )
+    start_date = getdate(start_date) if start_date else None
+    date_of_birth = getdate(date_of_birth) if date_of_birth else None
+    result = {"start_date": start_date, "age": "", "birth_after_start": False}
+    if not (start_date and date_of_birth):
+        return result
+
+    if date_of_birth > start_date:
+        result["birth_after_start"] = True
+        return result
+
+    age = relativedelta(start_date, date_of_birth)
+    result["age"] = f"{age.years} years, {age.months} months, and {age.days} days"
+    return result
+
+
+@frappe.whitelist()
+def get_age_preview(date_of_birth: str | None = None, academic_year: str | None = None):
+    if academic_year:
+        permission = "select" if frappe.only_has_select_perm("Academic Year") else "read"
+        frappe.has_permission("Academic Year", permission, doc=academic_year, throw=True)
+    return calculate_applicant_age(date_of_birth, academic_year)
 
 
 @frappe.whitelist()

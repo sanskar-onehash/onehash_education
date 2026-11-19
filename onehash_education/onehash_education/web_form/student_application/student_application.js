@@ -115,11 +115,10 @@ frappe.ready(function () {
     setupFormUI();
     setupAttachFields();
 
-    loadFromLocalStorage();
+    loadFromLocalStorage().then(calculateAndSetAge);
     setupFields();
 
     refreshLinkFilters();
-    refreshCalculatedFields();
 
     setupFormListeners();
     setupDOMListeners();
@@ -142,53 +141,40 @@ frappe.ready(function () {
     frappe.show_alert({ indicator: "green", message: "Changes Saved" });
   }
 
-  function refreshCalculatedFields() {
-    calculateAndSetAge();
-  }
-
-  function calculateAndSetAge() {
-    const dateOfBirth = frm.get_value("date_of_birth");
-    const lastAge = frm.get_value("age_as_on");
-    if (!dateOfBirth && !lastAge) {
-      return;
-    } else if (!dateOfBirth) {
-      frm.set_value("age_as_on", "");
-      return;
-    }
-
-    const currentYear = new Date().getFullYear();
-    const dob = new Date(dateOfBirth);
-    const targetDate = new Date(`${currentYear}-08-01`); // 1st August
-
-    if (dob > targetDate) {
-      frappe.msgprint("Invalid Date of Birth.");
-      frm.set_value("date_of_birth", "");
+  async function calculateAndSetAge() {
+    const academicYear = frm.get_value("academic_year") || "";
+    const dateOfBirth = frm.get_value("date_of_birth") || "";
+    const { message: result } = await frappe.call({
+      method: "onehash_education.onehash_education.doctype.student_applicant.student_applicant.get_age_preview",
+      args: { academic_year: academicYear, date_of_birth: dateOfBirth },
+    });
+    if (
+      !result ||
+      academicYear !== (frm.get_value("academic_year") || "") ||
+      dateOfBirth !== (frm.get_value("date_of_birth") || "")
+    ) {
       return;
     }
 
-    let years = targetDate.getFullYear() - dob.getFullYear();
-    let months = targetDate.getMonth() - dob.getMonth();
-    let days = targetDate.getDate() - dob.getDate();
+    frm.set_df_property(
+      "age_as_on",
+      "label",
+      result.start_date
+        ? __("Age as on {0}", [frappe.datetime.obj_to_user(result.start_date)])
+        : __("Age at academic year start"),
+    );
 
-    if (days < 0) {
-      months -= 1;
-      const prevMonth = new Date(
-        targetDate.getFullYear(),
-        targetDate.getMonth(),
-        0,
-      );
-      days += prevMonth.getDate();
+    if (result.age !== (frm.get_value("age_as_on") || "")) {
+      frm.set_value("age_as_on", result.age);
     }
 
-    if (months < 0) {
-      years -= 1;
-      months += 12;
-    }
-
-    const age = `${years} years, ${months} months, and ${days} days`;
-    if (age !== lastAge) {
-      frm.set_value("age_as_on", age);
-    }
+    frm.set_df_property(
+      "age_as_on",
+      "description",
+      result.birth_after_start
+        ? __("Date of birth cannot be after the academic year start date.")
+        : "",
+    );
   }
 
   function handleCorrespondanceCountryChange(field, value) {
@@ -224,6 +210,7 @@ frappe.ready(function () {
   }
 
   function handleAcademicYearChange(field, academicYear) {
+    calculateAndSetAge();
     handleYearGroupForAcademicYear(academicYear);
   }
 
@@ -294,16 +281,10 @@ frappe.ready(function () {
   }
 
   function setupFormUI() {
-    const currentYear = new Date().getFullYear();
     const today = frappe.datetime.get_today();
 
     frm.validate_section = validateSection;
 
-    frm.set_df_property(
-      "age_as_on",
-      "label",
-      `Age as on 1st August ${currentYear}`,
-    );
     if (!frm.doc.submitted) {
       frm.set_value("date_of_declaration", today);
     }
@@ -345,15 +326,20 @@ frappe.ready(function () {
     }
   }
 
-  function loadFromLocalStorage() {
+  async function loadFromLocalStorage() {
     const lastDoc = getLocalStorageDoc();
     if (lastDoc.modified !== frm.doc.modified) {
       clearLocalStorageDoc();
       return;
     }
 
+    const updates = [];
     for (let key in lastDoc) {
-      if (!frm.fields_dict[key] || frm.fields_dict[key].df.hidden) {
+      if (
+        key === "age_as_on" ||
+        !frm.fields_dict[key] ||
+        frm.fields_dict[key].df.hidden
+      ) {
         continue;
       }
 
@@ -380,12 +366,13 @@ frappe.ready(function () {
         }
       } else if (frm.doc[key] !== lastDoc[key]) {
         try {
-          frm.set_value(key, lastDoc[key]);
+          updates.push(frm.set_value(key, lastDoc[key]));
         } catch (err) {
           //
         }
       }
     }
+    await Promise.all(updates);
   }
 
   function setupDOMListeners() {
