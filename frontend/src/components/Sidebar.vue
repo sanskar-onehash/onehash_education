@@ -12,7 +12,7 @@
           !educationSettings.loading && educationSettings.data
         "
       />
-      <div class="flex flex-col">
+      <div v-if="studentStore.currentStudentInfo" class="flex flex-col">
         <SidebarLink
           :label="link.label"
           :to="link.to"
@@ -44,6 +44,7 @@
 <script setup>
 import { useStorage } from '@vueuse/core'
 import SidebarLink from '@/components/SidebarLink.vue'
+import { useStudentStore } from '@/stores/student'
 import {
   Banknote,
   ArrowLeftToLine,
@@ -55,6 +56,7 @@ import UserDropdown from './UserDropdown.vue'
 import { createResource } from 'frappe-ui'
 
 const COMPONENT_NAME = 'sidebar'
+const studentStore = useStudentStore()
 
 const links = [
   { label: 'Home', to: '/', icon: Home },

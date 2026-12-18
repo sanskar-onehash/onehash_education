@@ -5,7 +5,11 @@
         <Sidebar />
       </div>
       <div class="flex-1 flex flex-col h-full overflow-auto" id="main-content">
-        <router-view class="flex-1 overflow-auto" />
+        <router-view v-if="studentStore.currentStudentInfo" class="flex-1 overflow-auto" />
+        <MissingData
+          v-else
+          message="No pupils or applications are linked to this account. Please contact the school if you expected to see one."
+        />
       </div>
     </div>
   </div>
@@ -14,10 +18,14 @@
 
 <script setup>
 import Sidebar from '@/components/Sidebar.vue'
+import MissingData from '@/components/MissingData.vue'
 import { RouterView } from 'vue-router'
 import { Toasts } from 'frappe-ui'
 import { createResource } from 'frappe-ui'
 import { useExternalScriptApi } from '@/stores/external_script_api'
+import { useStudentStore } from '@/stores/student'
+
+const studentStore = useStudentStore()
 
 const stylingResource = createResource({
   url: 'onehash_education.onehash_education.doctype.education_settings.education_settings.get_portal_css',

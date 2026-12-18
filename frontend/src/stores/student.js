@@ -11,11 +11,12 @@ export const useStudentStore = defineStore('education-student', () => {
   const student = createResource({
     url: 'onehash_education.api.get_students',
     onSuccess(info) {
-      if (!info || !Array.isArray(info) || info.length === 0) {
+      studentInfo.value = Array.isArray(info) ? info : []
+      if (studentInfo.value.length === 0) {
+        currentStudentInfo.value = null
+        localStorage.removeItem(STUDENT_STORAGE_KEY)
         return
       }
-
-      studentInfo.value = info
 
       const urlParams = new URLSearchParams(window.location.search)
       const studentIdFromParam = urlParams.get('student')

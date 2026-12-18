@@ -2,6 +2,8 @@
   <Dropdown :options="userDropdownOptions" class="p-2">
     <template v-slot="{ open }">
       <button
+        type="button"
+        aria-label="Account menu"
         class="flex h-12 py-2 items-center rounded-md duration-300 ease-in-out"
         :class="
           isCollapsed
@@ -32,7 +34,7 @@
             {{ educationSettings?.name || 'Education' }}
           </div>
           <div class="mt-1 text-sm text-gray-700 leading-none">
-            {{ studentStore.currentStudentInfo.student_name }}
+            {{ studentStore.currentStudentInfo?.student_name || 'My account' }}
           </div>
         </div>
 
@@ -56,6 +58,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { Dropdown, FeatherIcon, Avatar } from 'frappe-ui'
 import { sessionStore } from '@/stores/session'
 import { useStudentStore } from '@/stores/student'
@@ -74,7 +77,7 @@ const props = defineProps({
   educationSettings: {},
 })
 
-const userDropdownOptions = [
+const userDropdownOptions = computed(() => [
   ...studentStore.studentInfo.map((student, idx) => ({
     icon: 'user',
     label: student.student_name,
@@ -87,5 +90,5 @@ const userDropdownOptions = [
     label: 'Log out',
     onClick: () => logout.submit(),
   },
-]
+])
 </script>
