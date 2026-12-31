@@ -123,6 +123,7 @@ def send_student_application(
     phone=None,
     reference_doctype=None,
     reference_doc=None,
+    student_applicant=None,
 ):
     education_settings = frappe.get_doc(
         "Education Settings",
@@ -166,24 +167,31 @@ def send_student_application(
             }
         ).save(ignore_permissions=True)
 
-    student_applicant_doc = frappe.get_doc(
-        {
-            "doctype": "Student Applicant",
-            "first_name": first_name,
-            "last_name": last_name,
-            "gender": gender,
-            "date_of_birth": birth_date,
-            "student_user": student_user,
-            "guardian": guardian,
-        }
-    ).save()
-    frappe.db.set_value(
-        "Student Applicant",
-        student_applicant_doc.name,
-        "owner",
-        student_user,
-        update_modified=False,
-    )
+    # Passing an existing application re-emails it. Without one, a new application is created.
+    if student_applicant:
+        student_applicant_doc = frappe.get_doc("Student Applicant", student_applicant)
+        student_applicant_doc.check_permission("read")
+        if student_applicant_doc.docstatus != 0 or student_applicant_doc.student_user != student_user:
+            frappe.throw("Only an open application of the same applicant can be sent again.")
+    else:
+        student_applicant_doc = frappe.get_doc(
+            {
+                "doctype": "Student Applicant",
+                "first_name": first_name,
+                "last_name": last_name,
+                "gender": gender,
+                "date_of_birth": birth_date,
+                "student_user": student_user,
+                "guardian": guardian,
+            }
+        ).save()
+        frappe.db.set_value(
+            "Student Applicant",
+            student_applicant_doc.name,
+            "owner",
+            student_user,
+            update_modified=False,
+        )
 
     context = {
         "user": student_user_doc,
