@@ -7,11 +7,15 @@ show them. Without these hooks that role reads every family's records. Staff are
 import frappe
 
 
+# roles that can read these records for the portal
+PORTAL_ROLES = {"Student", "Student Applicant", "Guardian"}
+
+
 def _portal_user(user=None):
 	user = user or frappe.session.user
 	if frappe.db.get_value("User", user, "user_type") != "Website User":
 		return None
-	return user if "Student" in frappe.get_roles(user) else None
+	return user if PORTAL_ROLES & set(frappe.get_roles(user)) else None
 
 
 def _own_customers(user):
