@@ -149,7 +149,9 @@ def get_students():
             order_by="creation asc",
         )
 
-    applicants = frappe.db.get_list(
+    # get_all: parents may not filter on "enrolled" (permlevel 1), and the
+    # student_user filter already limits this to their own applications
+    applicants = frappe.get_all(
         "Student Applicant",
         fields=[
             "name as id",

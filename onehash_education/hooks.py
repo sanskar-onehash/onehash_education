@@ -124,13 +124,19 @@ after_install = "onehash_education.install.after_install"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+permission_query_conditions = {
+	"Customer": "onehash_education.portal_permissions.customer_query",
+	"Sales Invoice": "onehash_education.portal_permissions.sales_invoice_query",
+	"Student": "onehash_education.portal_permissions.student_query",
+	"Payment Entry": "onehash_education.portal_permissions.payment_entry_query",
+}
+
+has_permission = {
+	"Customer": "onehash_education.portal_permissions.has_permission",
+	"Sales Invoice": "onehash_education.portal_permissions.has_permission",
+	"Student": "onehash_education.portal_permissions.has_permission",
+	"Payment Entry": "onehash_education.portal_permissions.has_permission",
+}
 
 # DocType Class
 # ---------------
